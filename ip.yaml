@@ -1,0 +1,57 @@
+name: idma
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang: bsv
+identity:
+  slug: idma-xirang-bsv
+  display_name: PULP 1D/2D Descriptor iDMA Engine
+  summary: Modular 1D and 2D strided descriptor DMA engine with configurable FIFO buffer in pure BSV.
+  category: dma
+  subcategories:
+  - idma
+  - pulp
+  ip_family: idma
+  integration_profile:
+  - apb4-slave
+  maturity: simulated
+contract:
+  version: 1
+  ctrl:
+    shape: flat
+    aw: 8
+    dw: 32
+  irq:
+  - name: irq
+    kind: level
+params:
+  fifoDepth:
+    type: int
+    default: 8
+    range: [4, 16]
+features:
+  nd2d:
+    type: bool
+    default: true
+    desc: Enable 2D strided rectangle transfer engine
+test:
+  unused:
+  - cmd_wr
+  - cmd_wr_val
+  extra:
+  - fifoDepth: 4
+    nd2d: false
+  - fifoDepth: 16
+    nd2d: true
+emit:
+- kind: bsv
+  package: Idma
+  module: mkIdma
+  config_type: IdmaCfg
+  interface: IdmaIfc
+  ctrl: regs
+- kind: verilog-flat
+  bus: apb4
+deps:
+  hwcore: ^0.1
+  amba: ^0.1
