@@ -1,12 +1,14 @@
 name: nvme
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang: bsv
 identity:
   slug: nvme-xirang-bsv
   display_name: NVMe 1.4 Host Controller
-  summary: NVMe 1.4 controller supporting CC/CSTS, INTMS/INTMC, Admin/NVM PIO, and optional RegManager SQ/CQ DMA.
+  summary: NVMe 1.4 controller supporting CC/CSTS, INTMS/INTMC, Admin/NVM PIO, and
+    optional RegManager SQ/CQ DMA.
   category: storage
   subcategories:
   - nvme
@@ -35,7 +37,8 @@ features:
   dma:
     type: bool
     default: false
-    desc: Enable RegManager DMA fetch/store of SQE, PRP1 data, and CQE completion rings
+    desc: Enable RegManager DMA fetch/store of SQE, PRP1 data, and CQE completion
+      rings
   irqSet:
     type: bool
     default: true
@@ -66,5 +69,6 @@ emit:
 - kind: verilog-flat
   bus: apb4
 deps:
-  hwcore: ^0.1
+  xrabi: ^0.1
+dev_deps:
   amba: ^0.1

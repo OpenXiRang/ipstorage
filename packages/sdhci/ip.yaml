@@ -1,15 +1,16 @@
 name: sdhci
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang:
 - bsv
 - bh
 identity:
-  slug: sdhci-tapeout-bsv
+  slug: sdhci-openxirang-bsv
   display_name: SD host controller
-  summary: SD host controller with the register layout of the Linux sdhci 
-    driver, a one-bit bus and single-block PIO transfers.
+  summary: SD host controller with the register layout of the Linux sdhci driver,
+    a one-bit bus and single-block PIO transfers.
   category: storage
   subcategories:
   - sd
@@ -50,11 +51,12 @@ emit:
   interface: SdhciIfc
   ctrl: regs
   pins:
-  # SD 卡座：时钟、CMD 与 DAT 的输出、输出使能、输入；四根 DAT 先留着，本版只用 DAT0
   - name: sd
     type: SdPins
 - kind: verilog-flat
   bus: apb4
 deps:
-  hwcore: ^0.1
+  xrabi: ^0.1
+  xrmath: ^0.1
+dev_deps:
   amba: ^0.1

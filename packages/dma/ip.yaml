@@ -1,12 +1,14 @@
 name: dma
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang: bsv
 identity:
-  slug: dma-tapeout-bsv
+  slug: dma-openxirang-bsv
   display_name: DMA controller
-  summary: Multi-channel DMA controller with scatter-gather linked lists, fixed-address burst, and peripheral DREQ handshaking.
+  summary: Multi-channel DMA controller with scatter-gather linked lists, fixed-address
+    burst, and peripheral DREQ handshaking.
   category: peripheral
   subcategories:
   - dma
@@ -65,5 +67,7 @@ emit:
 - kind: verilog-flat
   bus: apb4
 deps:
-  hwcore: ^0.1
+  xrabi: ^0.1
+dev_deps:
   amba: ^0.1
+  obi: ^0.1

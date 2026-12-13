@@ -1,12 +1,14 @@
 name: ufs
 version: 0.1.0
-spec: '0.3'
+spec: '2.0'
 kind: ip
+layer: L4
 lang: bsv
 identity:
   slug: ufs-xirang-bsv
   display_name: UFS 3.1 UFSHCI Host Controller
-  summary: JESD223 UFSHCI host controller supporting HCE, UIC link startup, UPIU SCSI commands, and optional RegManager DMA.
+  summary: JESD223 UFSHCI host controller supporting HCE, UIC link startup, UPIU SCSI
+    commands, and optional RegManager DMA.
   category: storage
   subcategories:
   - ufs
@@ -60,5 +62,6 @@ emit:
 - kind: verilog-flat
   bus: apb4
 deps:
-  hwcore: ^0.1
+  xrabi: ^0.1
+dev_deps:
   amba: ^0.1
