@@ -1,0 +1,102 @@
+ip: ufs
+contract: { aw: 8, dw: 32 }
+base: 0x1001B000
+size: 0x100
+regs:
+  - name: hba_cap
+    offset: 0x00
+    desc: UFSHCI host capabilities
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: ver
+    offset: 0x08
+    desc: UFSHCI version 3.1 (0x00000310)
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: is
+    offset: 0x20
+    desc: Interrupt status (bit0 UTRCS, bit10 UCCS)
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: ie
+    offset: 0x24
+    desc: Interrupt enable mask
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: is_clr
+    offset: 0x28
+    desc: Interrupt status W1C
+    fields: [{ name: val, width: 32, sw: w, hw: na, swmod: true, wrdata: true, reset: 0 }]
+  - name: hcs
+    offset: 0x30
+    desc: Host controller status (bit0 DP, bit1 UTRLRDY, bit2 UTMRLRDY, bit3 UCRDY)
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: hce
+    offset: 0x34
+    desc: Host controller enable (bit 0)
+    fields: [{ name: en, bits: "0:0", sw: rw, hw: r, reset: 0 }]
+  - name: utrlba
+    offset: 0x50
+    desc: UTP transfer request list base address
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: utrldbr
+    offset: 0x58
+    desc: UTP transfer request doorbell (bit 0 executes command)
+    fields: [{ name: val, width: 32, sw: w, hw: na, swmod: true, wrdata: true, reset: 0 }]
+  - name: utrlclr
+    offset: 0x5C
+    desc: UTP transfer request clear
+    fields: [{ name: val, width: 32, sw: w, hw: na, swmod: true, wrdata: true, reset: 0 }]
+  - name: utrlrsr
+    offset: 0x60
+    desc: UTP transfer request list run-stop
+    fields: [{ name: run, bits: "0:0", sw: rw, hw: r, reset: 0 }]
+  - name: uiccmd
+    offset: 0x90
+    desc: UIC command opcode (0x16 LINKSTARTUP, 0x01 DME_GET, 0x02 DME_SET)
+    fields: [{ name: val, width: 32, sw: w, hw: na, swmod: true, wrdata: true, reset: 0 }]
+  - name: uicarg1
+    offset: 0x94
+    desc: UIC argument 1 (attribute ID)
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: uicarg2
+    offset: 0x98
+    desc: UIC argument 2 (DME_SET write value)
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: uicarg3
+    offset: 0x9C
+    desc: UIC result ({status[7:0], value[23:0]})
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: upiu_op
+    offset: 0xA0
+    desc: SCSI UPIU opcode (0x00 NOP, 0x12 INQUIRY, 0x28 READ10, 0x2A WRITE10)
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: upiu_lba
+    offset: 0xA4
+    desc: SCSI UPIU word LBA
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: upiu_wdata
+    offset: 0xA8
+    desc: SCSI UPIU write data word
+    fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: upiu_rdata
+    offset: 0xAC
+    desc: SCSI UPIU read / Inquiry data word
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: upiu_resp
+    offset: 0xB0
+    desc: UPIU response ({done[31], ocs[15:8], scsi_status[7:0]})
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: dma_done
+    offset: 0xB4
+    desc: Completed UTRD DMA request counter
+    feature: dma
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: arch_id
+    offset: 0xF4
+    desc: Architecture identifier
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: cap
+    offset: 0xF8
+    desc: Hardware capability mask
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: version
+    offset: 0xFC
+    desc: IP version identifier
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
