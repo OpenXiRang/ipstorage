@@ -1,0 +1,69 @@
+name: dma
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang: bsv
+identity:
+  slug: dma-tapeout-bsv
+  display_name: DMA controller
+  summary: Multi-channel DMA controller with scatter-gather linked lists, fixed-address burst, and peripheral DREQ handshaking.
+  category: peripheral
+  subcategories:
+  - dma
+  ip_family: dma
+  integration_profile:
+  - apb4-slave
+  maturity: simulated
+contract:
+  version: 1
+  ctrl:
+    shape: flat
+    aw: 12
+    dw: 32
+  irq:
+  - name: irq
+    kind: level
+params:
+  channels:
+    type: int
+    default: 2
+    range:
+    - 1
+    - 8
+features:
+  sg:
+    type: bool
+    default: false
+  fixedAddr:
+    type: bool
+    default: false
+  periphReq:
+    type: bool
+    default: false
+test:
+  deadread:
+  - rdy
+emit:
+- kind: bsv
+  package: Dma
+  module: mkDma
+  config_type: DmaCfg
+  interface: DmaIfc
+  ctrl: regs
+  pins:
+  - name: mem
+    type: RegManager
+    targs:
+    - 32
+    - 32
+  - name: dreq
+    type: DmaDreqPins
+    targs:
+    - channels
+    when:
+      periphReq: true
+- kind: verilog-flat
+  bus: apb4
+deps:
+  hwcore: ^0.1
+  amba: ^0.1
