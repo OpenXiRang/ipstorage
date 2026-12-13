@@ -1,0 +1,8 @@
+xirang-workspace: 1
+members:
+  - packages/dma
+  - packages/sata
+  - packages/sdhci
+  - packages/nvme
+  - packages/ufs
+  - packages/scsi
