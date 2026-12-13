@@ -1,0 +1,60 @@
+name: sdhci
+version: 0.1.0
+spec: '0.3'
+kind: ip
+lang:
+- bsv
+- bh
+identity:
+  slug: sdhci-tapeout-bsv
+  display_name: SD host controller
+  summary: SD host controller with the register layout of the Linux sdhci 
+    driver, a one-bit bus and single-block PIO transfers.
+  category: storage
+  subcategories:
+  - sd
+  ip_family: sdhci
+  integration_profile:
+  - apb4-slave
+  maturity: simulated
+contract:
+  version: 1
+  ctrl:
+    shape: flat
+    aw: 8
+    dw: 32
+  irq:
+  - name: irq
+    kind: level
+params: {}
+features:
+  bus4:
+    type: bool
+    default: false
+  irqInject:
+    type: bool
+    default: false
+test:
+  unused:
+  - blk_size
+  - blk_count
+  - cmd_cnten
+  - clk_tmo
+  - hctl_power
+  - hctl_volt
+emit:
+- kind: bsv
+  package: Sdhci
+  module: mkSdhci
+  config_type: SdhciCfg
+  interface: SdhciIfc
+  ctrl: regs
+  pins:
+  # SD 卡座：时钟、CMD 与 DAT 的输出、输出使能、输入；四根 DAT 先留着，本版只用 DAT0
+  - name: sd
+    type: SdPins
+- kind: verilog-flat
+  bus: apb4
+deps:
+  hwcore: ^0.1
+  amba: ^0.1
