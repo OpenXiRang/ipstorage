@@ -40,6 +40,10 @@ features:
     type: bool
     default: true
     desc: Advertise 6 Gbps Gen3 negotiated link capability
+  device:
+    type: bool
+    default: false
+    desc: Enable SATA Device-side OOB COMINIT/COMWAKE and D2H/PIO Setup/Data FIS responder
 test:
   unused:
   - cmd_wr
@@ -49,6 +53,9 @@ test:
     gen3Rate: false
   - ncqDepth: 32
     gen3Rate: true
+  - ncqDepth: 8
+    gen3Rate: true
+    device: true
 emit:
 - kind: bsv
   package: Sata

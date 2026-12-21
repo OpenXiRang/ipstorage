@@ -10,6 +10,21 @@ label = cfg.get("label", "")
 k = cfg.get("knobs") or {}
 ncq = int(k.get("ncqDepth", 8))
 g3 = bool(k.get("gen3Rate", True))
+dev = bool(k.get("device", False))
+
+dev_checks = f"""      19: begin
+        let df <- dut.regs.access(RegReq {{ addr: 8'h18, write: False, wdata: 0, wstrb: 4'hF }});
+        if (df.rdata[7:0] != 8'h34) begin $display("FAIL sata d2h fis=%08h", df.rdata); failNow = True; end
+        let _ <- dut.regs.access(RegReq {{ addr: 8'h04, write: True, wdata: 32'h0000_0020, wstrb: 4'hF }});
+      end
+      20: begin
+        let _ <- dut.regs.access(RegReq {{ addr: 8'h0C, write: True, wdata: 32'h4, wstrb: 4'hF }});
+      end
+      23: begin
+        let df <- dut.regs.access(RegReq {{ addr: 8'h18, write: False, wdata: 0, wstrb: 4'hF }});
+        if (df.rdata[7:0] != 8'h5F) begin $display("FAIL sata pio setup fis=%08h", df.rdata); failNow = True; end
+      end
+      default: if (step >= 25) begin""" if dev else """      default: if (step >= 20) begin"""
 
 (out / f"Sata{label}Tb.bsv").write_text(f'''package Sata{label}Tb;
 
@@ -19,7 +34,7 @@ import Sata::*;
 
 (* synthesize *)
 module mkSata{label}Tb(Empty);
-  SataIfc#(8, 32, {ncq}) dut <- mkSata(SataCfg {{ gen3Rate: {str(g3).title()} }});
+  SataIfc#(8, 32, {ncq}) dut <- mkSata(SataCfg {{ gen3Rate: {str(g3).title()}, device: {str(dev).title()} }});
   Reg#(Bit#(8)) step <- mkConfigReg(0);
   Reg#(Bool) bad <- mkConfigReg(False);
   Reg#(Bool) irqObs <- mkConfigReg(False);
@@ -72,7 +87,7 @@ module mkSata{label}Tb(Empty);
           $display("FAIL sata st=%08h crc=%08h irq=%b", st.rdata, cr.rdata, irqObs); failNow = True;
         end
       end
-      default: if (step >= 20) begin
+{dev_checks}
         if (bad || failNow) $finish(1);
         else begin $display("PASS SataTb"); $finish(0); end
       end

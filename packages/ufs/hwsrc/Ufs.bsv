@@ -7,6 +7,7 @@ import UfsRegs::*;
 
 typedef struct {
   Bool dma;
+  Bool device;
 } UfsCfg;
 
 interface UfsIfc#(numeric type aw, numeric type dw, numeric type words);
@@ -22,7 +23,7 @@ module mkUfs#(UfsCfg cfg)(UfsIfc#(aw, dw, words))
               Add#(_w0, 1, dw), Add#(_w1, 32, dw),
               Add#(_idx, TLog#(words), 32));
 
-  UfsRegsIfc#(aw, dw) r <- mkUfsRegs(UfsRegsCfg { dma: cfg.dma });
+  UfsRegsIfc#(aw, dw) r <- mkUfsRegs(UfsRegsCfg { dma: cfg.dma, device: cfg.device });
 
   Integer nWords = valueOf(words);
   Vector#(words, Reg#(Bit#(32))) mem <- replicateM(mkConfigReg(0));
@@ -58,7 +59,7 @@ module mkUfs#(UfsCfg cfg)(UfsIfc#(aw, dw, words))
     Bool en = (r.hce_en == 1'b1);
     Bit#(32) hcsV = { 28'b0, pack(en), pack(en && linkUpR), pack(en && linkUpR), pack(en && linkUpR) };
     r.arch_id_in(32'h0600_004C);
-    r.cap_in({ 15'b0, pack(cfg.dma), nw });
+    r.cap_in({ 14'b0, pack(cfg.device), pack(cfg.dma), nw });
     r.version_in(32'h0001_0000);
     r.hba_cap_in(32'h018F_001F);
     r.ver_in(32'h0000_0310);
@@ -68,6 +69,7 @@ module mkUfs#(UfsCfg cfg)(UfsIfc#(aw, dw, words))
     r.upiu_rdata_in(upiuRdatR);
     r.upiu_resp_in(upiuRespR);
     r.dma_done_in(cfg.dma ? dmaCntR : 0);
+    r.dev_upiu_in(cfg.device ? { 8'b0, upiuRespR[15:8], dOp, (dOp == 8'h2A ? 8'h31 : 8'h21) } : 0);
   endrule
 
   rule step_core;

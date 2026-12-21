@@ -43,6 +43,10 @@ features:
     type: bool
     default: true
     desc: Software IRQ injection register (IRQ_SET)
+  targetCtrl:
+    type: bool
+    default: false
+    desc: Enable NVMe target-side namespace Identify and completion status telemetry
 test:
   extra:
   - words: 64
@@ -51,6 +55,10 @@ test:
   - words: 32
     dma: false
     irqSet: false
+  - words: 64
+    dma: true
+    irqSet: true
+    targetCtrl: true
 emit:
 - kind: bsv
   package: Nvme

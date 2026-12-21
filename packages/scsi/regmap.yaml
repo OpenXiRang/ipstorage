@@ -11,6 +11,11 @@ regs:
     offset: 0x04
     desc: SCSI CDB bytes 7:4 (LBA word)
     fields: [{ name: val, width: 32, sw: rw, hw: r, reset: 0 }]
+  - name: cdb_build
+    offset: 0x08
+    desc: Initiator CDB summary ({opcode[7:0], lun[15:8], status[31:24]})
+    feature: initiator
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
   - name: target_lun
     offset: 0x10
     desc: Target LUN index

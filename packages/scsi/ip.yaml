@@ -40,12 +40,19 @@ features:
     type: bool
     default: false
     desc: Support 4 LUNs partitioned across backing storage
+  initiator:
+    type: bool
+    default: false
+    desc: Enable SCSI initiator CDB builder helper register
 test:
   extra:
   - words: 64
     multiLun: true
   - words: 32
     multiLun: false
+  - words: 64
+    multiLun: true
+    initiator: true
 emit:
 - kind: bsv
   package: Scsi

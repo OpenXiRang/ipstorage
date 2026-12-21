@@ -1,0 +1,16 @@
+[tasks]
+bmc
+
+[options]
+bmc: mode bmc
+depth 16
+
+[engines]
+smtbmc z3
+
+[script]
+read -formal sdhci_fv.sv
+prep -top sdhci_fv
+
+[files]
+sdhci_fv.sv

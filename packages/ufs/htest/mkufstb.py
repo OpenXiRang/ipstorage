@@ -10,6 +10,7 @@ label = cfg.get("label", "")
 k = cfg.get("knobs") or {}
 words = int(k.get("words", 64))
 dma_en = bool(k.get("dma", False))
+dev_en = bool(k.get("device", False))
 
 txt = f'''package Ufs{label}Tb;
 
@@ -29,7 +30,7 @@ endfunction
 
 (* synthesize *)
 module mkUfs{label}Tb(Empty);
-  UfsIfc#(8, 32, {words}) dut <- mkUfs(UfsCfg {{ dma: {str(dma_en).title()} }});
+  UfsIfc#(8, 32, {words}) dut <- mkUfs(UfsCfg {{ dma: {str(dma_en).title()}, device: {str(dev_en).title()} }});
   RegFile#(Bit#(8), Bit#(32)) ram <- mkRegFileFull();
   Reg#(Bit#(16)) cyc <- mkConfigReg(0);
   Reg#(Bool) bad <- mkReg(False);
@@ -153,6 +154,12 @@ module mkUfs{label}Tb(Empty);
       37: begin
         let x <- dut.regs.access(RegReq {{ addr: 8'hAC, write: False, wdata: 0, wstrb: 4'hF }});
         if (x.rdata != 32'h1357_2468) begin $display("FAIL read10=%08h", x.rdata); failNow = True; end
+        if ({str(dev_en).title()}) begin
+          let du <- dut.regs.access(RegReq {{ addr: 8'hB8, write: False, wdata: 0, wstrb: 4'hF }});
+          if (du.rdata[7:0] != 8'h31 && du.rdata[7:0] != 8'h21) begin
+            $display("FAIL dev_upiu=%08h", du.rdata); failNow = True;
+          end
+        end
         if (bad || failNow) $finish(1);
         $display("PASS ufs");
         $finish(0);

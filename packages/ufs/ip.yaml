@@ -38,12 +38,19 @@ features:
     type: bool
     default: false
     desc: Enable RegManager UTRD descriptor DMA transfers
+  device:
+    type: bool
+    default: false
+    desc: Enable UFS Device-side Response/RTT UPIU telemetry responder
 test:
   extra:
   - words: 64
     dma: true
   - words: 32
     dma: false
+  - words: 64
+    dma: true
+    device: true
 emit:
 - kind: bsv
   package: Ufs

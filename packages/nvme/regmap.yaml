@@ -90,6 +90,11 @@ regs:
     desc: Completed DMA SQ submissions counter
     feature: dma
     fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: tgt_sts
+    offset: 0x68
+    desc: Target controller status ([15:0] ns_words, [23:16] io_done, [31:24] last_op)
+    feature: targetCtrl
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
   - name: irq_raw
     offset: 0x70
     desc: Raw interrupt status

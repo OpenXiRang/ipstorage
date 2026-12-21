@@ -26,7 +26,11 @@ label = cfg.get("label", "")
 knobs = cfg.get("knobs", {})
 bus4 = bool(knobs.get("bus4", False))
 irq_inj = bool(knobs.get("irqInject", False))
-cap_val = (int(irq_inj) << 1) | int(bus4)
+sdio_en = bool(knobs.get("sdio", False))
+adma2_en = bool(knobs.get("adma2", False))
+role = str(knobs.get("role", "host"))
+role_bits = {"host": 0, "card": 1, "dual": 2}[role]
+cap_val = (role_bits << 4) | (int(adma2_en) << 3) | (int(sdio_en) << 2) | (int(irq_inj) << 1) | int(bus4)
 
 
 def crc_bits(bits, width, poly):
@@ -76,7 +80,7 @@ typedef struct {
 
 (* synthesize *)
 module mkSdhci@L@Tb(Empty);
-  SdhciIfc#(8, 32) d <- mkSdhci(SdhciCfg { bus4: @BUS4@, irqInject: @IRQINJ@ });
+  SdhciIfc#(8, 32) d <- mkSdhci(SdhciCfg { bus4: @BUS4@, irqInject: @IRQINJ@, sdio: @SDIO@, adma2: @ADMA2@, role: "@ROLE@" });
 
   // ---------------- 卡模型：CMD 线 ----------------
   Reg#(Bit#(1))   ckPrev   <- mkReg(0);
@@ -726,8 +730,203 @@ text = (TEMPLATE.replace("@L@", label)
         .replace("@CRC16@", f"32'h{CRC16:04X}")
         .replace("@BUS4@", str(bus4).title())
         .replace("@IRQINJ@", str(irq_inj).title())
+        .replace("@SDIO@", str(sdio_en).title())
+        .replace("@ADMA2@", str(adma2_en).title())
+        .replace("@ROLE@", role)
         .replace("@CAP@", f"32'h{cap_val:08X}")
         .replace("@VERDICT@", verdict))
 (out / f"Sdhci{label}Tb.bsv").write_text(text, encoding="utf-8")
+
+if role in ("card", "dual") or adma2_en:
+    extra_tb = f'''package Sdhci{label}Tb;
+
+import Vector::*;
+import StmtFSM::*;
+import RegIf::*;
+import Sdhci::*;
+
+(* synthesize *)
+module mkSdhci{label}Tb(Empty);
+  SdhciIfc#(8, 32) host <- mkSdhci(SdhciCfg {{ bus4: {str(bus4).title()}, irqInject: False, sdio: {str(sdio_en).title()}, adma2: {str(adma2_en).title()}, role: "host" }});
+  SdhciIfc#(8, 32) card <- mkSdhci(SdhciCfg {{ bus4: {str(bus4).title()}, irqInject: False, sdio: {str(sdio_en).title()}, adma2: False, role: "{role if role != 'host' else 'card'}" }});
+
+  // Back-to-back Host <-> Card wiring
+  rule wire_sd;
+    Bit#(1) cmdLine = ((host.sd.cmdOe == 1) ? host.sd.cmdO : 1) & ((card.card.cmdOe == 1) ? card.card.cmdO : 1);
+    Bit#(4) datLine = ((host.sd.datOe == 1) ? host.sd.datO : 4'hF) & ((card.card.datOe == 1) ? card.card.datO : 4'hF);
+    host.sd.lines(cmdLine, datLine);
+    card.card.card_in(host.sd.clk, cmdLine, datLine);
+  endrule
+
+  // Simple 64-word memory slave for ADMA2 scatter-gather DMA testing
+  // 0x00..0x3C: descriptor table, 0x40..0x7C: write buffer, 0x80..0xBC: read buffer
+  Vector#(64, Reg#(Bit#(32))) mem <- replicateM(mkReg(0));
+  Reg#(Bool)         rspV <- mkReg(False);
+  Reg#(RegRsp#(32))  rspX <- mkReg(unpack(0));
+  rule dma_mem;
+    Bool fire = host.dma.valid;
+    host.dma.ready(True);
+    host.dma.resp(rspV, rspX);
+    if (fire) begin
+      Bit#(6) idx = host.dma.req.addr[7:2];
+      if (host.dma.req.write) mem[idx] <= host.dma.req.wdata;
+      rspV <= True;
+      rspX <= RegRsp {{ rdata: mem[idx], err: False }};
+    end else begin
+      rspV <= False;
+    end
+  endrule
+
+  Reg#(Bit#(32))  rv    <- mkReg(0);
+  Reg#(Bool)      bad   <- mkReg(False);
+  Reg#(UInt#(16)) tries <- mkReg(0);
+  Reg#(Bit#(32))  cyc   <- mkReg(0);
+  Reg#(Bit#(32))  i     <- mkReg(0);
+
+  function Action wrH(Bit#(8) a, Bit#(32) v) = action
+    let _ <- host.regs.access(RegReq {{ addr: a, write: True, wdata: v, wstrb: 4'hF }});
+  endaction;
+  function Action rdH(Bit#(8) a) = action
+    let x <- host.regs.access(RegReq {{ addr: a, write: False, wdata: 0, wstrb: 4'hF }});
+    rv <= x.rdata;
+  endaction;
+  function Action wrC(Bit#(8) a, Bit#(32) v) = action
+    let _ <- card.regs.access(RegReq {{ addr: a, write: True, wdata: v, wstrb: 4'hF }});
+  endaction;
+  function Action rdC(Bit#(8) a) = action
+    let x <- card.regs.access(RegReq {{ addr: a, write: False, wdata: 0, wstrb: 4'hF }});
+    rv <= x.rdata;
+  endaction;
+  function Action chk(String what, Bit#(32) got, Bit#(32) want) = action
+    if (got != want) begin
+      $display("FAIL %s: got %08h want %08h", what, got, want);
+      bad <= True;
+    end
+  endaction;
+  function Bit#(32) cmdW(Bit#(6) idx, Bit#(2) resp, Bool crc, Bool ix) =
+    (zeroExtend(idx) << 24) | (ix ? 32'h0010_0000 : 0) | (crc ? 32'h0008_0000 : 0) | (zeroExtend(resp) << 16);
+  function Stmt waitInt(Bit#(32) mask) = seq
+    tries <= 0;
+    rdH(8'h30);
+    while ((rv & mask) == 0 && tries < 60000) action
+      rdH(8'h30);
+      tries <= tries + 1;
+    endaction
+  endseq;
+
+  Stmt test = seq
+    // Configure Card Target (enable, sdio_en, dual_card if dual)
+    wrC(8'h64, 32'hC0FF_8000);
+    wrC(8'h68, 32'h0012_015A);
+    wrC(8'h60, {"32'h0000_000B" if role == "dual" else "32'h0000_0003"});
+    wrH(8'h2C, 32'h0000_0105);
+    wrH(8'h28, 32'h0000_0F00);
+    wrH(8'h34, 32'hFFFF_FFFF);
+    wrH(8'h38, 32'hFFFF_FFFF);
+
+    // 1. CMD0 + CMD5 (SDIO R4) + CMD8 + CMD55/ACMD41 + CMD2 + CMD3 + CMD7
+    wrH(8'h08, 0); wrH(8'h0C, cmdW(0, 0, False, False)); waitInt(1); wrH(8'h30, 32'hFFFF_FFFF);
+    if ({str(sdio_en).title()}) seq
+      wrH(8'h08, 0); wrH(8'h0C, cmdW(5, 2, False, False)); waitInt(32'h8001);
+      chk("cmd5_ok", rv & 32'h8001, 1);
+      rdH(8'h10); chk("cmd5_r4_io_fns", (rv >> 28) & 7, 1);
+      wrH(8'h30, 32'hFFFF_FFFF);
+    endseq
+    wrH(8'h08, 32'h1AA); wrH(8'h0C, cmdW(8, 2, True, True)); waitInt(32'h8001);
+    rdH(8'h10); chk("cmd8_echo", rv, 32'h1AA); wrH(8'h30, 32'hFFFF_FFFF);
+    wrH(8'h08, 0); wrH(8'h0C, cmdW(55, 2, True, True)); waitInt(32'h8001); wrH(8'h30, 32'hFFFF_FFFF);
+    wrH(8'h08, 32'h40FF_8000); wrH(8'h0C, cmdW(41, 2, False, False)); waitInt(32'h8001); wrH(8'h30, 32'hFFFF_FFFF);
+    wrH(8'h08, 0); wrH(8'h0C, cmdW(2, 1, True, False)); waitInt(32'h8001); wrH(8'h30, 32'hFFFF_FFFF);
+    wrH(8'h08, 0); wrH(8'h0C, cmdW(3, 2, True, True)); waitInt(32'h8001);
+    rdH(8'h10); chk("cmd3_rca", rv >> 16, 32'h1234); wrH(8'h30, 32'hFFFF_FFFF);
+    wrH(8'h08, 32'h1234_0000); wrH(8'h0C, cmdW(7, 3, True, True)); waitInt(32'h8001); wrH(8'h30, 32'hFFFF_FFFF);
+    rdC(8'h6C); chk("card_selected", (rv >> 28) & 1, 1);
+
+    // 2. SDIO CMD52 Write (RAW) + Read Back
+    if ({str(sdio_en).title()}) seq
+      wrH(8'h08, 32'h8800_027C); // wr=1, fn=0, raw=1, addr=1, data=0x7C
+      wrH(8'h0C, cmdW(52, 2, True, True)); waitInt(32'h8001);
+      rdH(8'h10); chk("cmd52_wr_raw", rv & 32'hFF, 32'h7C); wrH(8'h30, 32'hFFFF_FFFF);
+      wrH(8'h08, 32'h0000_0200); // rd, fn=0, addr=1
+      wrH(8'h0C, cmdW(52, 2, True, True)); waitInt(32'h8001);
+      rdH(8'h10); chk("cmd52_rd", rv & 32'hFF, 32'h7C); wrH(8'h30, 32'hFFFF_FFFF);
+    endseq
+
+    // 3. Variable 16-byte block write & read back over ADMA2 scatter-gather (or PIO)
+    wrH(8'h04, 32'h0001_0010); // blk_size=16 bytes (4 words), blk_count=1
+    wrC(8'h04, 32'h0001_0010); // match card target block size = 16 bytes
+    if ({str(adma2_en).title()}) seq
+      // Write buffer @ 0x40 (mem[16..19]), Read buffer @ 0x80 (mem[32..35])
+      action
+        mem[16] <= 32'h1122_3344;
+        mem[17] <= 32'h5566_7788;
+        mem[18] <= 32'h99AA_BBCC;
+        mem[19] <= 32'hDDEE_FF00;
+        // Descriptor 0 @ 0x00: NOP (len=0, act=00, valid=1)
+        mem[0] <= 32'h0000_0001; mem[1] <= 32'h0;
+        // Descriptor 1 @ 0x08: LINK -> 0x10 (act=11, valid=1)
+        mem[2] <= 32'h0000_0031; mem[3] <= 32'h0000_0010;
+        // Descriptor 2 @ 0x10: TRAN 16B from 0x40 (act=10, int=1, end=1, valid=1)
+        mem[4] <= 32'h0010_0027; mem[5] <= 32'h0000_0040;
+      endaction
+      wrH(8'h28, 32'h0000_0F10); // dma_sel=2 (ADMA2 32-bit)
+      wrH(8'h58, 32'h0000_0000); // adma_addr=0x00
+      wrH(8'h08, 0);
+      wrH(8'h0C, cmdW(24, 2, True, True) | 32'h0020_0001); // data=1, dmaen=1
+      waitInt(32'h8002);
+      chk("adma2_wr_done", rv & 32'h800A, 32'h000A); // xfer + dma int
+      wrH(8'h30, 32'hFFFF_FFFF);
+
+      // Read back into 0x80 via ADMA2
+      action
+        mem[0] <= 32'h0010_0027; mem[1] <= 32'h0000_0080;
+      endaction
+      wrH(8'h58, 32'h0000_0000);
+      wrH(8'h08, 0);
+      wrH(8'h0C, cmdW(17, 2, True, True) | 32'h0020_0011); // data=1, read=1, dmaen=1
+      waitInt(32'h8002);
+      chk("adma2_rd_done", rv & 32'h800A, 32'h000A);
+      chk("adma2_w0", mem[32], 32'h1122_3344);
+      chk("adma2_w1", mem[33], 32'h5566_7788);
+      chk("adma2_w2", mem[34], 32'h99AA_BBCC);
+      chk("adma2_w3", mem[35], 32'hDDEE_FF00);
+      wrH(8'h30, 32'hFFFF_FFFF);
+
+      // Negative test: invalid descriptor -> ints.adma error
+      action mem[0] <= 32'h0010_0020; mem[1] <= 32'h0000_0080; endaction // valid=0
+      wrH(8'h58, 32'h0000_0000);
+      wrH(8'h08, 0);
+      wrH(8'h0C, cmdW(24, 2, True, True) | 32'h0020_0001);
+      waitInt(32'h0200_0000);
+      chk("adma2_invalid_err", (rv >> 25) & 1, 1);
+      wrH(8'h30, 32'hFFFF_FFFF);
+      wrH(8'h2C, 32'h0400_0105); // reset DAT
+    endseq
+
+    // 4. SDIO DAT[1] async card interrupt check
+    if ({str(sdio_en).title()}) seq
+      wrH(8'h28, 32'h0000_0F00); // 1-bit mode
+      wrC(8'h60, {"32'h0000_000F" if role == "dual" else "32'h0000_0007"}); // assert irq
+      waitInt(32'h0000_0100);
+      chk("sdio_cint", (rv >> 8) & 1, 1);
+      wrC(8'h60, {"32'h0000_000B" if role == "dual" else "32'h0000_0003"});
+      wrH(8'h30, 32'hFFFF_FFFF);
+    endseq
+  endseq;
+
+  FSM fsm <- mkFSM(test);
+  Reg#(Bool) started <- mkReg(False);
+  rule go (!started); started <= True; fsm.start; endrule
+  rule count; cyc <= cyc + 1; if (cyc > 1000000) begin $display("TIMEOUT"); $finish(1); end endrule
+  rule fin (started && fsm.done);
+    if (bad) $display("FAILED");
+    else $display("PASS sdhci back-to-back role={role} sdio={sdio_en} adma2={adma2_en}");
+    $finish(bad ? 1 : 0);
+  endrule
+endmodule
+
+endpackage
+'''
+    (out / f"Sdhci{label}Tb.bsv").write_text(extra_tb, encoding="utf-8")
 print(f"  sdhci 行为测试台就位：标签 {label or '（空）'}；CMD0 的 CRC7 {cmd_crc(0, 0):02X}，CMD8(0x1AA) 的 {cmd_crc(8, 0x1AA):02X}，"
       f"块的 CRC16 {CRC16:04X}、字节和 {SUM:08X}")

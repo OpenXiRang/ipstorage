@@ -11,6 +11,7 @@ k = cfg.get("knobs") or {}
 words = int(k.get("words", 64))
 dma_en = bool(k.get("dma", False))
 irq_set = bool(k.get("irqSet", True))
+tgt_ctrl = bool(k.get("targetCtrl", False))
 
 txt = f'''package Nvme{label}Tb;
 
@@ -32,7 +33,8 @@ endfunction
 module mkNvme{label}Tb(Empty);
   NvmeIfc#(8, 32, {words}) dut <- mkNvme(NvmeCfg {{
     dma: {str(dma_en).title()},
-    irqSet: {str(irq_set).title()}
+    irqSet: {str(irq_set).title()},
+    targetCtrl: {str(tgt_ctrl).title()}
   }});
   RegFile#(Bit#(8), Bit#(32)) ram <- mkRegFileFull();
   Reg#(Bit#(16)) cyc <- mkConfigReg(0);
@@ -162,6 +164,13 @@ module mkNvme{label}Tb(Empty);
           if (cqe0[15:0] != 16'h0005 || cqe1[15:0] != 16'h0006) begin
             $display("FAIL CQE=%08h %08h", cqe0, cqe1);
             failNow = True;
+          end
+          if ({str(tgt_ctrl).title()}) begin
+            let ts <- dut.regs.access(RegReq {{ addr: 8'h68, write: False, wdata: 0, wstrb: 4'hF }});
+            if (ts.rdata[15:0] != 16'd{words} || ts.rdata[23:16] != 8'd2) begin
+              $display("FAIL tgt_sts=%08h", ts.rdata);
+              failNow = True;
+            end
           end
         end
       end

@@ -27,6 +27,11 @@ regs:
     offset: 0x14
     desc: Status ([2:0] oob_state, [3] link_ready, [4] gen3_speed, [5] crc_done)
     fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
+  - name: dev_fis
+    offset: 0x18
+    desc: Device-side generated FIS header ([7:0] type 0x34/0x5F/0x46, [15:8] status, [23:16] oob_rsp)
+    feature: device
+    fields: [{ name: val, width: 32, sw: r, hw: w, volatile: true }]
   - name: arch_id
     offset: 0xF4
     desc: Architecture identifier

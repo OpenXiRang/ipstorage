@@ -10,6 +10,7 @@ label = cfg.get("label", "")
 k = cfg.get("knobs") or {}
 words = int(k.get("words", 64))
 multi_lun = bool(k.get("multiLun", False))
+init_en = bool(k.get("initiator", False))
 lun_words = words // (4 if multi_lun else 1)
 
 txt = f'''package Scsi{label}Tb;
@@ -20,7 +21,7 @@ import Scsi::*;
 
 (* synthesize *)
 module mkScsi{label}Tb(Empty);
-  ScsiIfc#(8, 32, {words}) dut <- mkScsi(ScsiCfg {{ multiLun: {str(multi_lun).title()} }});
+  ScsiIfc#(8, 32, {words}) dut <- mkScsi(ScsiCfg {{ multiLun: {str(multi_lun).title()}, initiator: {str(init_en).title()} }});
   Reg#(Bit#(12)) cyc <- mkConfigReg(0);
   Reg#(Bool) bad <- mkReg(False);
 
@@ -96,6 +97,12 @@ module mkScsi{label}Tb(Empty);
       25: begin
         let s <- dut.regs.access(RegReq {{ addr: 8'h18, write: False, wdata: 0, wstrb: 4'hF }});
         if (s.rdata[7:0] != 8'h02) begin $display("FAIL expected CHECK CONDITION %08h", s.rdata); failNow = True; end
+        if ({str(init_en).title()}) begin
+          let cb <- dut.regs.access(RegReq {{ addr: 8'h08, write: False, wdata: 0, wstrb: 4'hF }});
+          if (cb.rdata[7:0] != 8'hEE || cb.rdata[31:24] != 8'h02) begin
+            $display("FAIL cdb_build=%08h", cb.rdata); failNow = True;
+          end
+        end
         if (bad || failNow) $finish(1);
         $display("PASS scsi");
         $finish(0);

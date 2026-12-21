@@ -35,14 +35,40 @@ features:
   irqInject:
     type: bool
     default: false
+  sdio:
+    type: bool
+    default: false
+  adma2:
+    type: bool
+    default: false
+  role:
+    type: choice
+    values:
+    - host
+    - card
+    - dual
+    default: host
 test:
   unused:
-  - blk_size
-  - blk_count
-  - cmd_cnten
   - clk_tmo
   - hctl_power
   - hctl_volt
+  extra:
+  - bus4: true
+    irqInject: true
+    sdio: true
+    adma2: true
+    role: host
+  - bus4: true
+    irqInject: false
+    sdio: true
+    adma2: false
+    role: card
+  - bus4: true
+    irqInject: false
+    sdio: true
+    adma2: true
+    role: dual
 emit:
 - kind: bsv
   package: Sdhci
@@ -53,6 +79,17 @@ emit:
   pins:
   - name: sd
     type: SdPins
+  - name: dma
+    type: RegManager
+    targs:
+    - 32
+    - 32
+    when:
+      adma2: true
+  - name: card
+    type: SdCardPins
+    when:
+      role: [card, dual]
 - kind: verilog-flat
   bus: apb4
 deps:

@@ -8,6 +8,7 @@ import ScsiCdb::*;
 
 typedef struct {
   Bool multiLun;
+  Bool initiator;
 } ScsiCfg;
 
 interface ScsiIfc#(numeric type aw, numeric type dw, numeric type words);
@@ -20,7 +21,7 @@ module mkScsi#(ScsiCfg cfg)(ScsiIfc#(aw, dw, words))
               Add#(_w0, 1, dw), Add#(_w1, 32, dw),
               Add#(_idx, TLog#(words), 32));
 
-  ScsiRegsIfc#(aw, dw) r <- mkScsiRegs;
+  ScsiRegsIfc#(aw, dw) r <- mkScsiRegs(ScsiRegsCfg { initiator: cfg.initiator });
 
   Integer nWords = valueOf(words);
   Integer lunMax = cfg.multiLun ? 4 : 1;
@@ -41,8 +42,9 @@ module mkScsi#(ScsiCfg cfg)(ScsiIfc#(aw, dw, words))
     Bit#(16) nw = fromInteger(nWords);
     Bit#(1) masked = irqR[0] & r.irq_en_en;
     r.arch_id_in(32'h0600_004D);
-    r.cap_in({ 15'b0, pack(cfg.multiLun), nw });
+    r.cap_in({ 14'b0, pack(cfg.initiator), pack(cfg.multiLun), nw });
     r.version_in(32'h0001_0000);
+    r.cdb_build_in(cfg.initiator ? { stsR[7:0], 8'b0, r.target_lun[7:0], r.cdb0[7:0] } : 0);
     r.status_in(stsR);
     r.xfer_len_in(xlenR);
     r.data_out_in(doutR);

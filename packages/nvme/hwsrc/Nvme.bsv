@@ -8,6 +8,7 @@ import NvmeRegs::*;
 typedef struct {
   Bool dma;
   Bool irqSet;
+  Bool targetCtrl;
 } NvmeCfg;
 
 interface NvmeIfc#(numeric type aw, numeric type dw, numeric type words);
@@ -25,7 +26,7 @@ module mkNvme#(NvmeCfg cfg)(NvmeIfc#(aw, dw, words))
               Add#(_w0, 1, dw), Add#(_w1, 2, dw), Add#(_w2, 32, dw),
               Add#(_idx, TLog#(words), 32));
 
-  NvmeRegsIfc#(aw, dw) r <- mkNvmeRegs(NvmeRegsCfg { dma: cfg.dma, irqSet: cfg.irqSet });
+  NvmeRegsIfc#(aw, dw) r <- mkNvmeRegs(NvmeRegsCfg { dma: cfg.dma, irqSet: cfg.irqSet, targetCtrl: cfg.targetCtrl });
 
   Integer nWords = valueOf(words);
   Vector#(words, Reg#(Bit#(32))) mem <- replicateM(mkConfigReg(0));
@@ -70,7 +71,7 @@ module mkNvme#(NvmeCfg cfg)(NvmeIfc#(aw, dw, words))
   rule drive_regs;
     Bit#(16) nw = fromInteger(nWords);
     r.arch_id_in(32'h0600_004B);
-    r.cap_in({ 14'b0, pack(cfg.irqSet), pack(cfg.dma), nw });
+    r.cap_in({ 13'b0, pack(cfg.targetCtrl), pack(cfg.irqSet), pack(cfg.dma), nw });
     r.version_in(32'h0001_0000);
     r.cap_lo_in(32'h0A01_000F);
     r.cap_hi_in(32'h0000_0020);
@@ -82,6 +83,7 @@ module mkNvme#(NvmeCfg cfg)(NvmeIfc#(aw, dw, words))
     r.pio_rdata_in(pioRdatR);
     r.pio_cqe_in(pioCqeR);
     r.dma_cnt_in(cfg.dma ? dmaCnt : 0);
+    r.tgt_sts_in(cfg.targetCtrl ? { dOp, dmaCnt[7:0], nw } : 0);
     r.irq_raw_in(irqRaw[0]);
     r.irq_sts_in(activeIrq);
   endrule
